@@ -8,14 +8,15 @@ Advisory machine-health monitoring kit for small industry. Alerts are decision s
 - `dev/version2` / v02: robustness — signed manifest verification model, rollback selection, OTA threat model, PCB design contract, manufacturing jig specification.
 - `dev/version3` / v03: high-frequency sensing — extended bands to 10 kHz, Hilbert envelope analysis, bearing-frequency calculators, mounting and LoRaWAN variant guidance.
 - `dev/version4` / v04: scale and usability — EN/ES/HI/PT i18n, fleet CSV onboarding, RBAC, audit log, SNMP trap representation, local-first alert transports.
-- v05–v10 remain roadmap-only. v11–v15 are planned in the original roadmap but have no specification files yet.
+- `dev/version5` / v05: industrial connectivity — Modbus TCP/RTU register maps, OPC-UA tag provider, CSV/InfluxDB historian export, Grafana manifest, NTP drift monitor.
+- v06–v10 remain roadmap-only. v11–v15 are planned in the original roadmap but have no specification files yet.
 
 ## Repository layout
 
 | Path | Content |
 | --- | --- |
 | `firmware/vibrasense_node/` | ESP32 node firmware source and build configuration |
-| `software/` | Gateway API, dashboard, ingest, storage, scoring, RBAC, audit, alerts |
+| `software/` | Gateway API, dashboard, ingest, storage, scoring, RBAC, audit, alerts, industrial adapters |
 | `ml/` | Feature extraction, baseline training, high-frequency DSP, backtesting |
 | `tests/` | pytest suite |
 | `hardware/` | BOM, assembly guide, PCB/v2, jig/v2, mounting/v3, LoRaWAN/v3 artefacts |
