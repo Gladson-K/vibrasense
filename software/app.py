@@ -26,12 +26,15 @@ ROOT = paths.project_root()
 if str(ROOT / "ml") not in sys.path:
     sys.path.insert(0, str(ROOT / "ml"))
 
+import review
+import rul
 from high_freq import bearing_frequencies
 
 app = Flask(__name__)
 scorer = models.Scorer()
 alert_router = alerts.AlertRouter([alerts.MemoryTransport()])
 drift_monitor = timesync.DriftMonitor()
+RUL_MODEL = None
 
 INDEX = """
 <!doctype html><title>{{ title }}</title>
@@ -456,6 +459,63 @@ def api_thermal_report():
     response = Response(pdf, mimetype="application/pdf")
     response.headers["Content-Disposition"] = "inline; filename=vibrasense-thermal-report.pdf"
     return response
+
+
+def current_rul_model():
+    global RUL_MODEL
+    if RUL_MODEL is not None:
+        return RUL_MODEL
+    configured = os.environ.get("VIBRASENSE_RUL_MODEL")
+    path = paths.model_dir() / "rul_model.json" if not configured else configured
+    if not os.path.exists(path):
+        return None
+    RUL_MODEL = rul.load_model(path)
+    return RUL_MODEL
+
+
+@app.route("/api/rul/predict", methods=["POST"])
+@require("read")
+def api_rul_predict():
+    model = current_rul_model()
+    if model is None:
+        return jsonify({"error": "RUL model not loaded"}), 503
+    payload = request.get_json(silent=True) or {}
+    row = payload.get("features", payload)
+    if not isinstance(row, dict):
+        return jsonify({"error": "features must be an object"}), 400
+    prediction = model.predict(row)
+    audit.append(current_role(), "rul_predict", row.get("node_id", ""), "ok")
+    return jsonify(prediction)
+
+
+@app.route("/api/rul/explain", methods=["POST"])
+@require("read")
+def api_rul_explain():
+    model = current_rul_model()
+    if model is None:
+        return jsonify({"error": "RUL model not loaded"}), 503
+    payload = request.get_json(silent=True) or {}
+    row = payload.get("features", payload)
+    if not isinstance(row, dict):
+        return jsonify({"error": "features must be an object"}), 400
+    return jsonify(model.explain(row))
+
+
+@app.route("/api/model-review", methods=["POST"])
+@require("retrain")
+def api_model_review():
+    payload = request.get_json(silent=True) or {}
+    try:
+        result = review.monthly_review(
+            payload.get("train", []),
+            payload.get("live", []),
+            payload.get("actual"),
+            payload.get("predicted"),
+        )
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    audit.append(current_role(), "model_review", "", "ok", retrain=result["recommend_retrain"])
+    return jsonify(result)
 
 
 @app.route("/stream")
