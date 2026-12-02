@@ -33,6 +33,12 @@ def migrate(c):
     CREATE TABLE IF NOT EXISTS models(
       node_id TEXT, version INTEGER, trained_ts REAL,
       model_path TEXT, data_hash TEXT, PRIMARY KEY(node_id, version));
+    CREATE TABLE IF NOT EXISTS industrial_links(
+      profile TEXT PRIMARY KEY, kind TEXT, endpoint TEXT,
+      enabled INTEGER DEFAULT 0, updated_ts REAL);
+    CREATE TABLE IF NOT EXISTS time_drift(
+      node_id TEXT PRIMARY KEY, offset_ms REAL, delay_ms REAL,
+      status TEXT, ts REAL);
     """)
     c.commit()
 
@@ -76,3 +82,31 @@ def list_alarms(ack=None):
 
 def machines():
     return [dict(r) for r in conn().execute("SELECT * FROM nodes").fetchall()]
+
+
+def upsert_industrial_link(profile, kind, endpoint, enabled=False):
+    conn().execute(
+        "INSERT INTO industrial_links(profile,kind,endpoint,enabled,updated_ts) VALUES(?,?,?,?,?)"
+        " ON CONFLICT(profile) DO UPDATE SET kind=excluded.kind, endpoint=excluded.endpoint,"
+        " enabled=excluded.enabled, updated_ts=excluded.updated_ts",
+        (profile, kind, endpoint, 1 if enabled else 0, time.time()),
+    )
+    conn().commit()
+
+
+def list_industrial_links():
+    return [dict(r) for r in conn().execute("SELECT * FROM industrial_links ORDER BY profile").fetchall()]
+
+
+def save_time_drift(node_id, offset_ms, delay_ms, status):
+    conn().execute(
+        "INSERT INTO time_drift(node_id,offset_ms,delay_ms,status,ts) VALUES(?,?,?,?,?)"
+        " ON CONFLICT(node_id) DO UPDATE SET offset_ms=excluded.offset_ms,"
+        " delay_ms=excluded.delay_ms, status=excluded.status, ts=excluded.ts",
+        (node_id, offset_ms, delay_ms, status, time.time()),
+    )
+    conn().commit()
+
+
+def list_time_drift():
+    return [dict(r) for r in conn().execute("SELECT * FROM time_drift ORDER BY node_id").fetchall()]

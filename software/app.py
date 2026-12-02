@@ -10,10 +10,14 @@ import audit
 import auth
 import db
 import fleet
+import historian
 import i18n
+import modbus
 import models
+import opcua
 import paths
 import snmp
+import timesync
 from flask import Flask, Response, jsonify, render_template_string, request
 from validation import valid_node_id
 
@@ -26,6 +30,7 @@ from high_freq import bearing_frequencies
 app = Flask(__name__)
 scorer = models.Scorer()
 alert_router = alerts.AlertRouter([alerts.MemoryTransport()])
+drift_monitor = timesync.DriftMonitor()
 
 INDEX = """
 <!doctype html><title>{{ title }}</title>
@@ -246,6 +251,119 @@ def api_snmp_trap():
     if not valid_node_id(node) or state not in snmp.SEVERITY_CODE:
         return jsonify({"error": "invalid trap parameters"}), 400
     return jsonify(snmp.health_trap(node, state))
+
+
+def latest_snapshot(node):
+    rows = db.recent(node, 1440)
+    if not rows:
+        return None
+    row = rows[-1]
+    machines = {item["node_id"]: item for item in db.machines()}
+    row["status"] = machines.get(node, {}).get("status", "learning")
+    return row
+
+
+def valid_local_endpoint(endpoint):
+    if not isinstance(endpoint, str) or not endpoint:
+        return False
+    return any(token in endpoint for token in ("127.0.0.1", "localhost", "opc.tcp://127.0.0.1"))
+
+
+@app.route("/api/industrial/profiles")
+@require("read")
+def api_industrial_profiles():
+    return jsonify({"profiles": modbus.plc_profiles(), "links": db.list_industrial_links()})
+
+
+@app.route("/api/industrial/links", methods=["POST"])
+@require("export")
+def api_industrial_link():
+    payload = request.get_json(silent=True) or {}
+    profile = payload.get("profile")
+    kind = payload.get("kind")
+    endpoint = payload.get("endpoint")
+    enabled = bool(payload.get("enabled", False))
+    if profile not in modbus.PLC_PROFILES or kind not in ("modbus", "opcua", "historian"):
+        return jsonify({"error": "invalid industrial link"}), 400
+    if not valid_local_endpoint(endpoint):
+        return jsonify({"error": "endpoint must be loopback-only"}), 400
+    db.upsert_industrial_link(profile, kind, endpoint, enabled)
+    audit.append(current_role(), "industrial_link", profile, "ok", kind=kind, endpoint=endpoint)
+    return jsonify({"ok": True, "profile": profile, "kind": kind, "endpoint": endpoint, "enabled": enabled})
+
+
+@app.route("/api/industrial/modbus/<node_id>")
+@require("read")
+def api_modbus(node_id):
+    if not valid_node_id(node_id):
+        return jsonify({"error": "invalid node"}), 400
+    snapshot = latest_snapshot(node_id)
+    if snapshot is None:
+        return jsonify({"error": "no telemetry"}), 404
+    try:
+        start = int(request.args.get("start", 0))
+        count = int(request.args.get("count", 2))
+        profile = request.args.get("profile", "siemens_s7_1200")
+        return jsonify(modbus.read_response(node_id, snapshot, start, count, profile))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.route("/api/industrial/opcua/tags")
+@require("read")
+def api_opcua_tags():
+    node = request.args.get("node")
+    if not valid_node_id(node):
+        return jsonify({"error": "invalid node"}), 400
+    snapshot = latest_snapshot(node)
+    if snapshot is None:
+        return jsonify({"error": "no telemetry"}), 404
+    return jsonify(opcua.tag_tree(node, snapshot))
+
+
+@app.route("/api/historian/export")
+@require("export")
+def api_historian_export():
+    node = request.args.get("node")
+    if not valid_node_id(node):
+        return jsonify({"error": "invalid node"}), 400
+    try:
+        minutes = int(request.args.get("minutes", 1440))
+    except ValueError:
+        return jsonify({"error": "invalid minutes"}), 400
+    if not 1 <= minutes <= 10080:
+        return jsonify({"error": "minutes out of range"}), 400
+    rows = db.recent(node, minutes)
+    fmt = request.args.get("format", "csv")
+    if fmt == "csv":
+        return Response(historian.csv_text(rows), mimetype="text/csv")
+    if fmt == "influx":
+        return Response(historian.influx_line(rows), mimetype="text/plain")
+    return jsonify({"error": "invalid export format"}), 400
+
+
+@app.route("/api/time/drift", methods=["GET", "POST"])
+@require("retrain")
+def api_time_drift():
+    if request.method == "GET":
+        return jsonify({"samples": db.list_time_drift()})
+    payload = request.get_json(silent=True) or {}
+    node = payload.get("node")
+    if not valid_node_id(node):
+        return jsonify({"error": "invalid node"}), 400
+    try:
+        measurement = timesync.ntp_offset(
+            float(payload["client_transmit_ts"]),
+            float(payload["server_receive_ts"]),
+            float(payload["server_transmit_ts"]),
+            float(payload["client_receive_ts"]),
+        )
+    except (KeyError, ValueError):
+        return jsonify({"error": "invalid timestamps"}), 400
+    sample = drift_monitor.observe(node, measurement)
+    db.save_time_drift(node, sample["offset_ms"], sample["delay_ms"], sample["status"])
+    audit.append(current_role(), "time_sync", node, sample["status"])
+    return jsonify(sample)
 
 
 @app.route("/stream")
