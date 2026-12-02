@@ -9,7 +9,8 @@ Advisory machine-health monitoring kit for small industry. Alerts are decision s
 - `dev/version3` / v03: high-frequency sensing — extended bands to 10 kHz, Hilbert envelope analysis, bearing-frequency calculators, mounting and LoRaWAN variant guidance.
 - `dev/version4` / v04: scale and usability — EN/ES/HI/PT i18n, fleet CSV onboarding, RBAC, audit log, SNMP trap representation, local-first alert transports.
 - `dev/version5` / v05: industrial connectivity — Modbus TCP/RTU register maps, OPC-UA tag provider, CSV/InfluxDB historian export, Grafana manifest, NTP drift monitor.
-- v06–v10 remain roadmap-only. v11–v15 are planned in the original roadmap but have no specification files yet.
+- `dev/version6` / v06: thermal suite — MLX90640 hotspot mapping, ambient-compensated thresholds, thermal trend projection, PT100/MAX31865 conversion, weekly PDF report.
+- v07–v10 remain roadmap-only. v11–v15 are planned in the original roadmap but have no specification files yet.
 
 ## Repository layout
 

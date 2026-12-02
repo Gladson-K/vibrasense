@@ -17,6 +17,7 @@ import models
 import opcua
 import paths
 import snmp
+import thermal
 import timesync
 from flask import Flask, Response, jsonify, render_template_string, request
 from validation import valid_node_id
@@ -364,6 +365,97 @@ def api_time_drift():
     db.save_time_drift(node, sample["offset_ms"], sample["delay_ms"], sample["status"])
     audit.append(current_role(), "time_sync", node, sample["status"])
     return jsonify(sample)
+
+
+@app.route("/api/thermal/hotspots", methods=["GET", "POST"])
+@require("read")
+def api_thermal_hotspots():
+    if request.method == "POST":
+        if not auth.allowed(current_role(), "onboard"):
+            return jsonify({"error": "forbidden"}), 403
+        payload = request.get_json(silent=True) or {}
+        node = payload.get("node")
+        if not valid_node_id(node):
+            return jsonify({"error": "invalid node"}), 400
+        try:
+            frame = payload.get("frame")
+            ambient_c = float(payload["ambient_c"])
+            result = thermal.hotspots(frame, ambient_c, float(payload.get("base_delta_c", 15.0)))
+        except (KeyError, TypeError, ValueError) as exc:
+            return jsonify({"error": str(exc)}), 400
+        max_c = max((spot["temp_c"] for spot in result["hotspots"]), default=ambient_c)
+        db.upsert_node(node)
+        db.insert_thermal(node, time.time(), {
+            "ambient_c": result["ambient_c"],
+            "max_c": max_c,
+            "hotspot_count": result["hotspot_count"],
+            "hotspot_json": json.dumps(result["hotspots"]),
+            "status": "WATCH" if result["hotspot_count"] else "OK",
+        })
+        audit.append(current_role(), "thermal_frame", node, "ok")
+        return jsonify({"node": node, **result})
+    node = request.args.get("node")
+    if not valid_node_id(node):
+        return jsonify({"error": "invalid node"}), 400
+    rows = db.recent_thermal(node, 1440)
+    if not rows:
+        return jsonify({"error": "no thermal readings"}), 404
+    latest = rows[-1]
+    return jsonify({
+        "node": node,
+        "ts": latest["ts"],
+        "ambient_c": latest["ambient_c"],
+        "max_c": latest["max_c"],
+        "hotspot_count": latest["hotspot_count"],
+        "hotspots": json.loads(latest["hotspot_json"] or "[]"),
+        "terminal_temp_c": latest["terminal_temp_c"],
+        "status": latest["status"],
+    })
+
+
+@app.route("/api/thermal/trend")
+@require("read")
+def api_thermal_trend():
+    node = request.args.get("node")
+    if not valid_node_id(node):
+        return jsonify({"error": "invalid node"}), 400
+    rows = db.recent_thermal(node, 10080)
+    if not rows:
+        return jsonify({"error": "no thermal readings"}), 404
+    series = [(row["ts"], row["max_c"]) for row in rows]
+    threshold = float(request.args.get("threshold_c", 80.0))
+    return jsonify({
+        "node": node,
+        "samples": len(rows),
+        "trend": thermal.rate_of_rise(series),
+        "crossing": thermal.predict_threshold_crossing(series, threshold),
+        "alarm": thermal.thermal_alarm(series, rows[-1]["ambient_c"] or 25.0, threshold),
+    })
+
+
+@app.route("/api/thermal/pt100")
+@require("read")
+def api_thermal_pt100():
+    try:
+        temperature = thermal.pt100_temperature(float(request.args["resistance_ohm"]))
+    except (KeyError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"resistance_ohm": float(request.args["resistance_ohm"]), "temp_c": temperature})
+
+
+@app.route("/api/thermal/report")
+@require("read")
+def api_thermal_report():
+    try:
+        minutes = int(request.args.get("minutes", 10080))
+    except ValueError:
+        return jsonify({"error": "invalid minutes"}), 400
+    if not 1 <= minutes <= 43200:
+        return jsonify({"error": "minutes out of range"}), 400
+    pdf = thermal.weekly_report_pdf(db.thermal_report(minutes))
+    response = Response(pdf, mimetype="application/pdf")
+    response.headers["Content-Disposition"] = "inline; filename=vibrasense-thermal-report.pdf"
+    return response
 
 
 @app.route("/stream")

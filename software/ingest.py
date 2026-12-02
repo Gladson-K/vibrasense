@@ -9,7 +9,7 @@ from validation import valid_node_id
 
 
 class Ingestor:
-    def __init__(self, broker=None, port=None, on_telemetry=None, on_bands=None):
+    def __init__(self, broker=None, port=None, on_telemetry=None, on_bands=None, on_thermal=None):
         self.broker = broker or os.environ.get("MQTT_BROKER", "127.0.0.1")
         self.port = int(port or os.environ.get("MQTT_PORT", "1883"))
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -22,6 +22,7 @@ class Ingestor:
         self.client.connect(self.broker, self.port, 60)
         self.on_telemetry = on_telemetry
         self.on_bands = on_bands
+        self.on_thermal = on_thermal
         self.thread = threading.Thread(target=self.client.loop_forever, daemon=True)
 
     def start(self):
@@ -30,6 +31,7 @@ class Ingestor:
     def _on_connect(self, c, u, flags, rc, props=None):
         c.subscribe("vs/+/telemetry")
         c.subscribe("vs/+/bands")
+        c.subscribe("vs/+/thermal")
         c.subscribe("vs/hello")
 
     def _on_message(self, c, u, msg):
@@ -60,6 +62,11 @@ class Ingestor:
             })
             if self.on_bands:
                 self.on_bands(node_id, d)
+        elif kind == "thermal":
+            db.upsert_node(node_id)
+            db.insert_thermal(node_id, time.time(), d)
+            if self.on_thermal:
+                self.on_thermal(node_id, d)
         elif kind == "hello":
             db.upsert_node(node_id)
 

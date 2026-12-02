@@ -39,6 +39,11 @@ def migrate(c):
     CREATE TABLE IF NOT EXISTS time_drift(
       node_id TEXT PRIMARY KEY, offset_ms REAL, delay_ms REAL,
       status TEXT, ts REAL);
+    CREATE TABLE IF NOT EXISTS thermal_readings(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, node_id TEXT, ts REAL,
+      ambient_c REAL, max_c REAL, hotspot_count INTEGER, hotspot_json TEXT,
+      terminal_temp_c REAL, status TEXT);
+    CREATE INDEX IF NOT EXISTS idx_thermal ON thermal_readings(node_id, ts);
     """)
     c.commit()
 
@@ -110,3 +115,35 @@ def save_time_drift(node_id, offset_ms, delay_ms, status):
 
 def list_time_drift():
     return [dict(r) for r in conn().execute("SELECT * FROM time_drift ORDER BY node_id").fetchall()]
+
+
+def insert_thermal(node_id, ts, data):
+    conn().execute(
+        "INSERT INTO thermal_readings(node_id,ts,ambient_c,max_c,hotspot_count,hotspot_json,terminal_temp_c,status)"
+        " VALUES(?,?,?,?,?,?,?,?)",
+        (
+            node_id,
+            ts,
+            data.get("ambient_c"),
+            data.get("max_c"),
+            int(data.get("hotspot_count") or 0),
+            data.get("hotspot_json", "[]"),
+            data.get("terminal_temp_c"),
+            data.get("status", "OK"),
+        ),
+    )
+    conn().commit()
+
+
+def recent_thermal(node_id, minutes=10080):
+    return [dict(r) for r in conn().execute(
+        "SELECT * FROM thermal_readings WHERE node_id=? AND ts>? ORDER BY ts",
+        (node_id, time.time() - minutes * 60),
+    ).fetchall()]
+
+
+def thermal_report(minutes=10080):
+    return [dict(r) for r in conn().execute(
+        "SELECT * FROM thermal_readings WHERE ts>? ORDER BY node_id, ts",
+        (time.time() - minutes * 60,),
+    ).fetchall()]
