@@ -10,7 +10,8 @@ Advisory machine-health monitoring kit for small industry. Alerts are decision s
 - `dev/version4` / v04: scale and usability — EN/ES/HI/PT i18n, fleet CSV onboarding, RBAC, audit log, SNMP trap representation, local-first alert transports.
 - `dev/version5` / v05: industrial connectivity — Modbus TCP/RTU register maps, OPC-UA tag provider, CSV/InfluxDB historian export, Grafana manifest, NTP drift monitor.
 - `dev/version6` / v06: thermal suite — MLX90640 hotspot mapping, ambient-compensated thresholds, thermal trend projection, PT100/MAX31865 conversion, weekly PDF report.
-- v07–v10 remain roadmap-only. v11–v15 are planned in the original roadmap but have no specification files yet.
+- `dev/version7` / v07: physics-informed ML — operating-envelope normalization, Weibull plus gradient-boosting RUL with uncertainty, explanation panel, monthly model-review report.
+- v08–v10 remain roadmap-only. v11–v15 are planned in the original roadmap but have no specification files yet.
 
 ## Repository layout
 
@@ -18,7 +19,7 @@ Advisory machine-health monitoring kit for small industry. Alerts are decision s
 | --- | --- |
 | `firmware/vibrasense_node/` | ESP32 node firmware source and build configuration |
 | `software/` | Gateway API, dashboard, ingest, storage, scoring, RBAC, audit, alerts, industrial adapters |
-| `ml/` | Feature extraction, baseline training, high-frequency DSP, backtesting |
+| `ml/` | Feature extraction, baseline training, high-frequency DSP, backtesting, RUL and model review |
 | `tests/` | pytest suite |
 | `hardware/` | BOM, assembly guide, PCB/v2, jig/v2, mounting/v3, LoRaWAN/v3 artefacts |
 | `docs/` | Validation records and threat model |

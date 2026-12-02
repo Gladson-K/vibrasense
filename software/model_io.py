@@ -25,7 +25,7 @@ def write_artifact(path, payload):
     return digest
 
 
-def load_verified_artifact(path):
+def load_verified_artifact(path, schema=None):
     target = Path(path)
     document = json.loads(target.read_text(encoding="utf-8"))
     sidecar = target.with_suffix(".json.sha256")
@@ -33,6 +33,7 @@ def load_verified_artifact(path):
     actual = artifact_digest(document)
     if not hmac.compare_digest(expected, actual):
         raise ValueError("model artefact hash mismatch")
-    if document.get("schema") != SCHEMA:
+    expected_schema = SCHEMA if schema is None else schema
+    if document.get("schema") != expected_schema:
         raise ValueError("unsupported model artefact schema")
     return document
