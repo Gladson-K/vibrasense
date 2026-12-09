@@ -1,0 +1,23 @@
+{
+  "name": "VibraSense",
+  "slug": "vibrasense",
+  "repo": "https://github.com/Gladson-K/vibrasense",
+  "tagline": "Vibration sensing platform",
+  "description": "Gateway, firmware and analytics for vibration sensing.",
+  "version": "2.0.0",
+  "stack": [
+    "Python",
+    "Firmware",
+    "Docker"
+  ],
+  "safety": null,
+  "checks": [
+    "docker compose config",
+    "make test"
+  ],
+  "links": {
+    "Repository": "https://github.com/Gladson-K/vibrasense",
+    "README": "https://github.com/Gladson-K/vibrasense#readme"
+  },
+  "footer": "Read-only local console \u00b7 synthetic/demo data only"
+}

@@ -5,12 +5,20 @@
     "governance": {
       "path": "../_governance",
       "description": "Workspace AI governance: risk tiers, EU/global law matrix, data map, security baseline, review agents"
+    },
+    "projects": {
+      "path": "..",
+      "description": "Sibling project repositories for repository metadata and description generation"
     }
   },
   "skills": { "paths": ["../_governance/skills"] },
   "permission": {
     "external_directory": {
       "*": "deny",
+      "/mnt/d/Workspace_Glad/Projects/**": "allow",
+      "/mnt/d/Workspace_Glad/Projects/kornia/**": "deny",
+      "/mnt/d/Workspace_Glad/Projects/rea/**": "deny",
+      "/mnt/d/Workspace_Glad/Projects/local+study_agent/**": "deny",
       "/mnt/d/Workspace_Glad/Projects/_governance/**": "allow"
     }
   }
