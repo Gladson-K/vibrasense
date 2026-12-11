@@ -19,5 +19,14 @@
     "Repository": "https://github.com/Gladson-K/vibrasense",
     "README": "https://github.com/Gladson-K/vibrasense#readme"
   },
-  "footer": "Read-only local console \u00b7 synthetic/demo data only"
+  "footer": "Read-only local console · synthetic/demo data only",
+  "domain": "Embedded & Edge",
+  "accent": "#7dd3c7",
+  "use_cases": [
+    "Monitor pumps, mills, and motors for early vibration anomalies.",
+    "Replay seeded faults to validate alert behavior before field deployment.",
+    "Prototype an edge-to-dashboard industrial sensing pipeline."
+  ],
+  "quick_start": "docker compose up -d mosquitto gateway",
+  "models": []
 }
